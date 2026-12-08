@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Speaker notes: toggle a read-only notes panel under the slide with the toolbar button or `S`. Dock it at the bottom or the side (drag the inner edge to resize), or float it as a draggable, resizable panel.
+
 ## 1.1.1 — 2026-11-13
 
 ### Changed

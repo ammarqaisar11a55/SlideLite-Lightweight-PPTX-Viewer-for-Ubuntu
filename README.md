@@ -59,6 +59,7 @@ macros, and never touches the network.
 
 **Viewing**
 - Thumbnail sidebar with lazy loading (large decks stay fast)
+- Speaker notes panel (`S`)
 - Zoom: fit to window, fit to width, 50–200% presets, custom zoom, Ctrl + mouse wheel
 - Go to slide, keyboard navigation, light / dark / system theme (slides are never themed)
 - Recent presentations (local only) with remove and clear
@@ -140,6 +141,7 @@ slidelite --fullscreen talk.pptx   # open the viewer fullscreen
 | `Ctrl+G` | Go to slide |
 | `Ctrl` `+` / `Ctrl` `−` / `Ctrl+0` | Zoom in / out / fit to window |
 | `Ctrl+B` | Toggle thumbnails |
+| `S` | Toggle speaker notes |
 | `F6` | Move between thumbnails, slide and toolbar |
 | `Ctrl+O` | Open a presentation |
 | `F11` | Fullscreen |

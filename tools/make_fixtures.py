@@ -21,6 +21,7 @@ from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import PP_ALIGN
+from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "tests/fixtures")
@@ -206,6 +207,38 @@ def multi_slide(count: int = 12, name: str = "multi-slide.pptx") -> None:
         slide.shapes.title.text = f"Slide {i + 1}"
         slide.placeholders[1].text = f"Content for slide {i + 1} of {count}"
     save(prs, name)
+
+
+def _footer_strip(prs, slide) -> None:
+    """Dark translucent strip along the bottom edge of the slide."""
+    strip = slide.shapes.add_shape(
+        MSO_SHAPE.RECTANGLE, 0, prs.slide_height - Inches(0.9), prs.slide_width, Inches(0.9)
+    )
+    strip.fill.solid()
+    strip.fill.fore_color.rgb = RGBColor(0x10, 0x10, 0x18)
+    strip.fill._xPr.find(qn("a:solidFill"))[0].append(_xml('<a:alpha val="70000"/>'))
+    strip.line.fill.background()
+    frame = strip.text_frame
+    frame.text = "Footer strip: if you can read this, the notes panel is not covering the slide"
+    frame.paragraphs[0].runs[0].font.size = Pt(20)
+    frame.paragraphs[0].runs[0].font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
+
+
+def notes() -> None:
+    prs = widescreen(Presentation())
+    long_line = (
+        "Overflow check: "
+        + "a-very-long-unbroken-word-" * 12
+        + " then normal words that wrap. " * 8
+    )
+    long_notes = "\n".join(f"Line {n}: " + "lorem ipsum dolor sit amet " * 6 for n in range(1, 13))
+    for i, text in enumerate(("First line\nSecond line", None, long_line + "\n" + long_notes)):
+        slide = prs.slides.add_slide(prs.slide_layouts[5])
+        slide.shapes.title.text = f"Slide {i + 1}"
+        if text:
+            slide.notes_slide.notes_text_frame.text = text
+    _footer_strip(prs, slide)  # last slide: the notes panel must not hide the bottom of the slide
+    save(prs, "notes.pptx")
 
 
 def aspect_ratios() -> None:
@@ -773,6 +806,7 @@ def main() -> None:
     tables()
     multi_slide()
     multi_slide(150, "stress-150-slides.pptx")
+    notes()
     aspect_ratios()
     text_formatting()
     fills()

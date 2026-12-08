@@ -93,6 +93,7 @@ async function goTo(index, { focusThumbs = false } = {}) {
   $('#btn-prev').disabled = index === 0;
   $('#btn-next').disabled = index === doc.slideCount - 1;
   if (focusThumbs) $('#thumbs').focus({ preventScroll: true });
+  if (!$('#notes').hidden) showNotes(index);
   const slideEl = await viewer.show(index);
   if (typeof viewer.mode === 'number' || viewer.mode === 'width') $('#stage-scroll').scrollTop = 0;
   announce(`Slide ${index + 1} of ${doc.slideCount}${doc.slides[index]?.hidden ? ', hidden' : ''}`);
@@ -143,6 +144,109 @@ function rememberZoom() {
 $('#btn-zoom-in').addEventListener('click', () => { viewer.zoomIn(); rememberZoom(); });
 $('#btn-zoom-out').addEventListener('click', () => { viewer.zoomOut(); rememberZoom(); });
 $('#stage').addEventListener('wheel', (e) => { if (e.ctrlKey) rememberZoom(); });
+
+// ---- speaker notes -----------------------------------------------------------------
+async function fetchNotes(index) {
+  try {
+    const r = await fetch(`${state.doc.base}notes/${index + 1}.txt`);
+    return r.ok ? await r.text() : '';
+  } catch {
+    return ''; // shown as "No notes"
+  }
+}
+
+let notesToken = 0;
+async function showNotes(index) {
+  const token = ++notesToken;
+  const text = await fetchNotes(index);
+  if (token === notesToken) $('#notes-text').textContent = text;
+}
+
+// Where the panel sits: bottom, right (side) or float.  Each dock button moves
+// it to its mode; the button of the current mode is hidden.
+let notesDock = 'bottom';
+const notesEl = $('#notes');
+
+function layoutNotes() {
+  $('#viewer').classList.toggle('notes-right', !notesEl.hidden && notesDock === 'right');
+  notesEl.classList.toggle('floating', notesDock === 'float');
+  document.querySelectorAll('#notes-docks button').forEach((b) => { b.hidden = b.dataset.dock === notesDock; });
+}
+
+function setDock(dock) {
+  notesDock = dock;
+  // A dragged size or position never carries over to another mode.
+  $('#viewer').style.removeProperty('--notes-h');
+  $('#viewer').style.removeProperty('--notes-w');
+  Object.assign(notesEl.style, { width: '', height: '', left: '', top: '' });
+  layoutNotes();
+}
+
+function toggleNotes() {
+  const open = notesEl.hidden;
+  notesEl.hidden = !open;
+  $('#btn-notes').setAttribute('aria-pressed', String(open));
+  layoutNotes();
+  if (open) showNotes(state.current);
+}
+$('#btn-notes').addEventListener('click', toggleNotes);
+document.querySelectorAll('#notes-docks button').forEach((b) => b.addEventListener('click', () => setDock(b.dataset.dock)));
+
+// Resize: drag the inner edge of a docked panel.  Floating: drag any corner to
+// resize it, or the padding to move it.
+const EDGE = 6;
+const CORNER = 12;
+function grabKind(e) {
+  if (e.target.closest('#notes-docks')) return '';
+  const r = notesEl.getBoundingClientRect();
+  if (notesDock === 'bottom') return e.clientY - r.top < EDGE ? 'ns' : '';
+  if (notesDock === 'right') return e.clientX - r.left < EDGE ? 'ew' : '';
+  const x = e.clientX - r.left;
+  const y = e.clientY - r.top;
+  const v = y < CORNER ? 'n' : r.height - y < CORNER ? 's' : '';
+  const h = x < CORNER ? 'w' : r.width - x < CORNER ? 'e' : '';
+  if (v && h) return v + h;
+  return e.target === notesEl ? 'move' : '';
+}
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+// Corner resize of the floating panel: the opposite corner stays where it is.
+function resizeFloat(box, corner, dx, dy) {
+  const w = clamp(corner.includes('e') ? box.width + dx : box.width - dx, 200, window.innerWidth * 0.9);
+  const h = clamp(corner.includes('s') ? box.height + dy : box.height - dy, 100, window.innerHeight * 0.8);
+  Object.assign(notesEl.style, {
+    width: `${w}px`,
+    height: `${h}px`,
+    left: `${corner.includes('e') ? box.left : box.right - w}px`,
+    top: `${corner.includes('s') ? box.top : box.bottom - h}px`,
+  });
+}
+
+notesEl.addEventListener('pointermove', (e) => { notesEl.dataset.grab = grabKind(e); });
+notesEl.addEventListener('pointerdown', (e) => {
+  const kind = grabKind(e);
+  if (!kind) return;
+  const box = notesEl.getBoundingClientRect();
+  const dx = e.clientX - box.left;
+  const dy = e.clientY - box.top;
+  const view = $('#viewer');
+  const move = (ev) => {
+    if (kind === 'move') {
+      notesEl.style.left = `${clamp(ev.clientX - dx, 0, window.innerWidth - 40)}px`;
+      notesEl.style.top = `${clamp(ev.clientY - dy, 0, window.innerHeight - 40)}px`;
+    } else if (/^[ns][we]$/.test(kind)) { // a corner, not the 'ns'/'ew' edges
+      resizeFloat(box, kind, ev.clientX - e.clientX, ev.clientY - e.clientY);
+    } else if (kind === 'ns') {
+      view.style.setProperty('--notes-h', `${clamp(box.bottom - ev.clientY, 60, window.innerHeight * 0.6)}px`);
+    } else {
+      view.style.setProperty('--notes-w', `${clamp(box.right - ev.clientX, 160, window.innerWidth * 0.6)}px`);
+    }
+  };
+  const stop = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', stop); };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', stop);
+  e.preventDefault();
+});
 
 // ---- sidebar ---------------------------------------------------------------------
 function toggleSidebar(force, persist = true) {
@@ -236,6 +340,7 @@ document.addEventListener('keydown', (e) => {
       next(); break;
     case 'ArrowLeft': case 'ArrowUp': case 'PageUp': case 'Backspace': case 'p': case 'P':
       prev(); break;
+    case 's': case 'S': toggleNotes(); break;
     case 'Home': goTo(0); break;
     case 'End': goTo(state.doc.slideCount - 1); break;
     default: return;

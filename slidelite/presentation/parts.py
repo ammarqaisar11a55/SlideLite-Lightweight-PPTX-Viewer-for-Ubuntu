@@ -303,6 +303,26 @@ class Deck:
                 slide.parent = self.fallback_master()
             return slide
 
+    def notes(self, index: int) -> str:
+        """Speaker notes of slide ``index`` (0-based) as plain text, or ""."""
+        target = self._related(self.slide(index), "notesSlide")
+        if target is None:
+            return ""
+        tree = self.parse(target).find(q("p:cSld") + "/" + q("p:spTree"))
+        lines: list[str] = []
+        for sp in tree.findall(q("p:sp")) if tree is not None else []:
+            if (placeholder_info(sp) or ("",))[0] != "body":
+                continue
+            for para in sp.iter(q("a:p")):
+                lines.append(
+                    "".join(
+                        (el.text or "") if el.tag == q("a:t") else "\n"
+                        for el in para.iter()
+                        if el.tag in (q("a:t"), q("a:br"))
+                    )
+                )
+        return "\n".join(lines).strip()
+
     def fallback_master(self) -> Master | None:
         main = self.presentation.main_part
         for rel in self.package.rels(main).values():

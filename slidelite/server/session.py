@@ -4,6 +4,7 @@ Endpoints, relative to ``/doc/<id>/``:
 
 * ``info.json``          slide count, size, title, per-slide flags
 * ``slide/<n>.html``     rendered slide markup (1-based)
+* ``notes/<n>.txt``       speaker notes of a slide as plain text (1-based)
 * ``part/<partname>``    media referenced by slides (images, video, audio)
 """
 
@@ -73,6 +74,14 @@ class DocumentSession:
                 return Response.not_found(sub)
             with self.lock:
                 return Response(self.render_slide(number - 1).encode(), "text/html")
+        if sub.startswith("notes/") and sub.endswith(".txt"):
+            number = sub[len("notes/") : -len(".txt")]
+            if not number.isdigit() or not 1 <= int(number) <= len(self.presentation.slides):
+                return Response.not_found(sub)
+            with self.lock:
+                return Response(
+                    self.deck.notes(int(number) - 1).encode(), "text/plain; charset=utf-8"
+                )
         if sub.startswith("part/"):
             return self.part(sub[len("part/") :])
         if sub.startswith("image/"):
